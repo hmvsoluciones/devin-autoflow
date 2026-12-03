@@ -1,3 +1,4 @@
+import './env';
 import 'reflect-metadata';
 process.env.TZ ??= 'America/Mexico_City';
 import { ValidationPipe } from '@nestjs/common';

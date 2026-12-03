@@ -45,7 +45,7 @@ export function Login() {
       try {
         return await api<Session>('/auth/login', { body: { email: e, password: p, ...(b ? { business: b } : {}) } });
       } catch (err) {
-        if ((err as { status?: number }).status === 409) setNeedBusiness(true);
+        if (!b && [401, 409].includes((err as { status?: number }).status ?? 0)) setNeedBusiness(true);
         throw err;
       }
     });
@@ -91,7 +91,7 @@ export function Login() {
         <label className="field">Correo<input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" /></label>
         <label className="field">Contraseña<input className="input" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
         {needBusiness && (
-          <label className="field">Código del negocio<input className="input" placeholder="ej. la-ola" value={business} onChange={(e) => setBusiness(e.target.value)} /></label>
+          <label className="field">Código del negocio<input className="input" placeholder="ej. la-ola" value={business} onChange={(e) => setBusiness(e.target.value)} /><span className="small muted">Si tu correo está en varios negocios, escribe el código del tuyo.</span></label>
         )}
         <button className="btn primary lg" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
         <p className="small muted">¿Tu autolavado aún no usa AutoFlow? <Link to="/registro"><b>Crea tu cuenta gratis</b></Link></p>

@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { OrderStatus, Role } from '@prisma/client';
-import { Roles } from '../../common/auth';
+import { CurrentUser, Roles } from '../../common/auth';
+import { TenantContext } from '../../common/tenant-context';
 import { AssignDto, CancelDto, CreateOrderDto, PayOrderDto, QuoteDto } from './orders.dto';
 import { OrdersService } from './orders.service';
 
@@ -9,15 +10,17 @@ export class OrdersController {
   constructor(private readonly orders: OrdersService) {}
 
   @Get('board')
-  board(@Query('branchId') branchId?: string) {
-    return this.orders.board(branchId);
+  board(@Query('branchId') branchId?: string, @CurrentUser() user?: TenantContext) {
+    return user?.role === Role.LAVADOR ? this.orders.washerBoard(user.userId!) : this.orders.board(branchId);
   }
 
+  @Roles(Role.RECEPCION, Role.CAJA)
   @Get()
   list(@Query() q: { from?: string; to?: string; status?: OrderStatus; search?: string; page?: string }) {
     return this.orders.list(q);
   }
 
+  @Roles(Role.RECEPCION, Role.CAJA)
   @Get(':id')
   get(@Param('id') id: string) {
     return this.orders.get(id);

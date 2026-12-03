@@ -1,7 +1,10 @@
+import { Roles } from '../../common/auth';
+import { Role } from '@prisma/client';
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma.service';
 import { LoyaltyService } from '../loyalty/loyalty.service';
 
+@Roles(Role.RECEPCION, Role.CAJA)
 @Controller('customers')
 export class CustomersController {
   constructor(private readonly prisma: PrismaService, private readonly loyalty: LoyaltyService) {}

@@ -27,7 +27,7 @@ export default function Reception() {
   const [notes, setNotes] = useState('');
   const [created, setCreated] = useState<Order | null>(null);
   const plateRef = useRef<HTMLInputElement>(null);
-  const autoFilled = useRef<Record<'phone' | 'name' | 'brand' | 'model' | 'color', string> | null>(null);
+  const autoFilled = useRef<Record<'term' | 'brand' | 'model' | 'color', string> | null>(null);
 
   useEffect(() => {
     const term = plate.replace(/[^A-Z0-9]/gi, '');
@@ -40,21 +40,24 @@ export default function Reception() {
       const clear = (v: string) => (cur: string) => (cur === v ? '' : cur);
       setPhone(''); setName(''); setBrand(clear(filled.brand)); setModel(clear(filled.model)); setColor(clear(filled.color));
     };
-    if (term.length < 5) { setLooked(false); setProfile(null); clearAutoFill(); return; }
+    // Al cambiar la placa se limpia de inmediato (no al terminar la búsqueda) para no borrar lo que se capture mientras tanto.
+    if (autoFilled.current && autoFilled.current.term !== term) clearAutoFill();
+    if (term.length < 5) { setLooked(false); setProfile(null); return; }
+    let stale = false;
     const t = setTimeout(async () => {
       const p = await api<CustomerProfile | null>(`/customers/lookup?q=${term}`).catch(() => null);
+      if (stale) return;
       setProfile(p);
       setLooked(true);
-      if (!p) clearAutoFill();
       if (p) {
         const v = p.customer.vehicles.find((x) => x.id === p.matchedVehicleId);
-        autoFilled.current = { phone: p.customer.phone, name: p.customer.name, brand: v ? v.brand ?? '' : brand, model: v ? v.model ?? '' : model, color: v ? v.color ?? '' : color };
+        autoFilled.current = { term, brand: v ? v.brand ?? '' : brand, model: v ? v.model ?? '' : model, color: v ? v.color ?? '' : color };
         setPhone(p.customer.phone);
         setName(p.customer.name);
         if (v) { setVt(v.vehicleTypeId); setBrand(v.brand ?? ''); setModel(v.model ?? ''); setColor(v.color ?? ''); }
       }
     }, 350);
-    return () => clearTimeout(t);
+    return () => { stale = true; clearTimeout(t); };
   }, [plate]);
 
   const priceOf = (serviceId: string) => cat?.prices.find((p) => p.serviceId === serviceId && p.vehicleTypeId === vt)?.price;

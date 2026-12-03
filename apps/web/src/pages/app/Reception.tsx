@@ -27,15 +27,23 @@ export default function Reception() {
   const [notes, setNotes] = useState('');
   const [created, setCreated] = useState<Order | null>(null);
   const plateRef = useRef<HTMLInputElement>(null);
+  const autoFilled = useRef(false);
 
   useEffect(() => {
     const term = plate.replace(/[^A-Z0-9]/gi, '');
-    if (term.length < 5) { setLooked(false); setProfile(null); return; }
+    const clearAutoFill = () => {
+      if (!autoFilled.current) return;
+      autoFilled.current = false;
+      setPhone(''); setName(''); setBrand(''); setModel(''); setColor('');
+    };
+    if (term.length < 5) { setLooked(false); setProfile(null); clearAutoFill(); return; }
     const t = setTimeout(async () => {
       const p = await api<CustomerProfile | null>(`/customers/lookup?q=${term}`).catch(() => null);
       setProfile(p);
       setLooked(true);
+      if (!p) clearAutoFill();
       if (p) {
+        autoFilled.current = true;
         setPhone(p.customer.phone);
         setName(p.customer.name);
         const v = p.customer.vehicles.find((x) => x.id === p.matchedVehicleId);
@@ -54,6 +62,7 @@ export default function Reception() {
   }, [vt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reset = () => {
+    autoFilled.current = false;
     setPlate(''); setProfile(null); setPhone(''); setName(''); setVt(''); setBrand(''); setModel(''); setColor(''); setServices([]); setNotes(''); setCreated(null);
     setTimeout(() => plateRef.current?.focus(), 50);
   };

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { VehicleIcon } from '../../components/icons';
-import { Loading, PageHead, useAction } from '../../components/ui';
+import { Loading, PageHead, useAction, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import type { Catalog } from '../../lib/types';
@@ -10,6 +10,7 @@ const key = (s: string, v: string) => `${s}:${v}`;
 export default function CatalogPage() {
   const { data, reload } = useApi<Catalog>('/catalog');
   const { busy, run } = useAction();
+  const toast = useToast();
   const [grid, setGrid] = useState<Record<string, string>>({});
   const [orig, setOrig] = useState<Record<string, string>>({});
   const [svc, setSvc] = useState({ name: '', durationMin: '30', description: '' });
@@ -25,6 +26,8 @@ export default function CatalogPage() {
 
   const dirty = Object.keys({ ...grid, ...orig }).filter((k) => (grid[k] ?? '') !== (orig[k] ?? ''));
   const save = async () => {
+    const bad = dirty.find((k) => grid[k] && !/^\d+(\.\d{1,2})?$/.test(grid[k]));
+    if (bad) { toast('Revisa los precios: usa números como 150 o 149.50', 'error'); return; }
     const prices = dirty.map((k) => { const [serviceId, vehicleTypeId] = k.split(':'); return { serviceId, vehicleTypeId, price: grid[k] === '' || grid[k] === undefined ? null : Number(grid[k]) }; });
     if (await run(() => api('/catalog/prices', { method: 'PUT', body: { prices } }), 'Precios actualizados')) reload();
   };

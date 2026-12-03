@@ -27,14 +27,17 @@ export default function Reception() {
   const [notes, setNotes] = useState('');
   const [created, setCreated] = useState<Order | null>(null);
   const plateRef = useRef<HTMLInputElement>(null);
-  const autoFilled = useRef(false);
+  const autoFilled = useRef<Record<'phone' | 'name' | 'brand' | 'model' | 'color', string> | null>(null);
 
   useEffect(() => {
     const term = plate.replace(/[^A-Z0-9]/gi, '');
     const clearAutoFill = () => {
-      if (!autoFilled.current) return;
-      autoFilled.current = false;
-      setPhone(''); setName(''); setBrand(''); setModel(''); setColor('');
+      const filled = autoFilled.current;
+      if (!filled) return;
+      autoFilled.current = null;
+      // Sólo se limpia lo que sigue igual a lo autollenado; lo que capturó el usuario se respeta.
+      const clear = (v: string) => (cur: string) => (cur === v ? '' : cur);
+      setPhone(clear(filled.phone)); setName(clear(filled.name)); setBrand(clear(filled.brand)); setModel(clear(filled.model)); setColor(clear(filled.color));
     };
     if (term.length < 5) { setLooked(false); setProfile(null); clearAutoFill(); return; }
     const t = setTimeout(async () => {
@@ -43,10 +46,10 @@ export default function Reception() {
       setLooked(true);
       if (!p) clearAutoFill();
       if (p) {
-        autoFilled.current = true;
+        const v = p.customer.vehicles.find((x) => x.id === p.matchedVehicleId);
+        autoFilled.current = { phone: p.customer.phone, name: p.customer.name, brand: v ? v.brand ?? '' : brand, model: v ? v.model ?? '' : model, color: v ? v.color ?? '' : color };
         setPhone(p.customer.phone);
         setName(p.customer.name);
-        const v = p.customer.vehicles.find((x) => x.id === p.matchedVehicleId);
         if (v) { setVt(v.vehicleTypeId); setBrand(v.brand ?? ''); setModel(v.model ?? ''); setColor(v.color ?? ''); }
       }
     }, 350);
@@ -62,7 +65,7 @@ export default function Reception() {
   }, [vt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reset = () => {
-    autoFilled.current = false;
+    autoFilled.current = null;
     setPlate(''); setProfile(null); setPhone(''); setName(''); setVt(''); setBrand(''); setModel(''); setColor(''); setServices([]); setNotes(''); setCreated(null);
     setTimeout(() => plateRef.current?.focus(), 50);
   };

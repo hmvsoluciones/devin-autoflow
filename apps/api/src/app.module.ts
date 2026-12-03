@@ -25,7 +25,8 @@ import { StaffController } from './modules/staff/staff.controller';
     JwtModule.register({
       global: true,
       secret: (() => {
-        if (!process.env.JWT_SECRET) throw new Error('Define JWT_SECRET en el entorno');
+        const s = process.env.JWT_SECRET ?? '';
+        if (s.length < 32 || /cambia|secret|changeme/i.test(s)) throw new Error('Define JWT_SECRET con al menos 32 caracteres aleatorios (openssl rand -hex 32)');
         return process.env.JWT_SECRET;
       })(),
       signOptions: { expiresIn: '12h' },

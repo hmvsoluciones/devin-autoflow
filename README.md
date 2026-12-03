@@ -45,6 +45,7 @@ Requisitos: Node 20, MySQL 8.
 ```bash
 npm install
 cp apps/api/.env.example apps/api/.env      # ajusta DATABASE_URL
+echo "JWT_SECRET=$(openssl rand -hex 32)" >> apps/api/.env
 npm run db:migrate                          # crea tablas
 npm run db:seed                             # negocio demo con ~300 órdenes de historial
 npm run dev:api                             # http://localhost:4000/api

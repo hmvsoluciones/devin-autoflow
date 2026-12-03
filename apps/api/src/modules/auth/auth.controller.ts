@@ -42,6 +42,7 @@ export class AuthController {
         ...(dto.business ? { tenant: { slug: dto.business.toLowerCase() } } : {}),
       },
     });
+    if (!dto.business && candidates.length > 3) throw new ConflictException('Tu correo está en varios negocios: escribe el código del negocio');
     const valid: User[] = [];
     for (const u of candidates) if (await bcrypt.compare(dto.password, u.passwordHash)) valid.push(u);
     if (valid.length === 0) throw new UnauthorizedException('Correo o contraseña incorrectos');

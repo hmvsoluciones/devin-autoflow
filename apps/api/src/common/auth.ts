@@ -6,6 +6,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Role } from '@prisma/client';
 import { NextFunction, Request, Response } from 'express';
+import { PrismaService } from './prisma.service';
 import { TenantContext, tenantStore } from './tenant-context';
 
 export interface JwtPayload {
@@ -28,16 +29,26 @@ export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionConte
 /** Decodifica el JWT y abre el contexto del negocio para toda la petición. */
 @Injectable()
 export class TenantMiddleware implements NestMiddleware {
-  constructor(private readonly jwt: JwtService) {}
+  constructor(
+    private readonly jwt: JwtService,
+    private readonly prisma: PrismaService,
+  ) {}
 
-  use(req: Request, _res: Response, next: NextFunction) {
+  async use(req: Request, _res: Response, next: NextFunction) {
     const header = req.headers.authorization;
     let ctx: TenantContext = {};
     if (header?.startsWith('Bearer ')) {
       try {
         const p = this.jwt.verify<JwtPayload>(header.slice(7));
-        ctx = { tenantId: p.tid, userId: p.sub, role: p.role, branchId: p.bid, name: p.name };
-        (req as any).user = ctx;
+        // Usuarios desactivados o negocios suspendidos pierden acceso aunque su token no haya vencido.
+        const user = await this.prisma.raw.user.findFirst({
+          where: { id: p.sub, tenantId: p.tid, active: true, tenant: { status: { not: 'SUSPENDIDO' } } },
+          select: { role: true, branchId: true },
+        });
+        if (user) {
+          ctx = { tenantId: p.tid, userId: p.sub, role: user.role, branchId: user.branchId ?? undefined, name: p.name };
+          (req as any).user = ctx;
+        }
       } catch {
         // token inválido: la ruta decidirá si requiere sesión
       }

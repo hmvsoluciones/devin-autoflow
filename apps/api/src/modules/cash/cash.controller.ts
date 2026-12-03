@@ -23,7 +23,10 @@ export class CashController {
   constructor(private readonly prisma: PrismaService) {}
 
   private async branchId(requested?: string) {
-    return requested ?? currentTenant().branchId ?? (await this.prisma.db.branch.findFirstOrThrow({ where: { active: true } })).id;
+    const id = requested ?? currentTenant().branchId;
+    const branch = await this.prisma.db.branch.findFirst({ where: id ? { id } : { active: true } });
+    if (!branch) throw new BadRequestException('Sucursal no encontrada');
+    return branch.id;
   }
 
   private async summary(sessionId: string) {
@@ -54,22 +57,29 @@ export class CashController {
   @Post('open')
   async open(@Body() dto: OpenCashDto) {
     const branchId = await this.branchId(dto.branchId);
-    const existing = await this.prisma.db.cashSession.findFirst({ where: { branchId, closedAt: null } });
-    if (existing) throw new BadRequestException('Ya hay una caja abierta en esta sucursal');
-    const s = await this.prisma.db.cashSession.create({ data: { branchId, openedById: currentTenant().userId!, openingAmount: dto.openingAmount } as any });
+    const s = await this.prisma.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM Branch WHERE id = ${branchId} FOR UPDATE`;
+      const [existing] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM CashSession WHERE branchId = ${branchId} AND closedAt IS NULL LIMIT 1 FOR UPDATE`;
+      if (existing) throw new BadRequestException('Ya hay una caja abierta en esta sucursal');
+      return tx.cashSession.create({ data: { branchId, openedById: currentTenant().userId!, openingAmount: dto.openingAmount } as any });
+    });
     return this.summary(s.id);
   }
 
   @Post('close')
   async close(@Body() dto: CloseCashDto) {
     const branchId = await this.branchId(dto.branchId);
-    const s = await this.prisma.db.cashSession.findFirst({ where: { branchId, closedAt: null } });
-    if (!s) throw new BadRequestException('No hay caja abierta');
-    const { expectedCash } = await this.summary(s.id);
-    await this.prisma.db.cashSession.update({
-      where: { id: s.id },
-      data: { closedAt: new Date(), closedById: currentTenant().userId, countedCash: dto.countedCash, expectedCash },
+    const id = await this.prisma.db.$transaction(async (tx) => {
+      const [s] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM CashSession WHERE branchId = ${branchId} AND closedAt IS NULL LIMIT 1 FOR UPDATE`;
+      if (!s) throw new BadRequestException('No hay caja abierta');
+      const session = await tx.cashSession.findUniqueOrThrow({ where: { id: s.id }, include: { payments: { where: { method: 'EFECTIVO' } } } });
+      const expectedCash = round2(n(session.openingAmount) + session.payments.reduce((a, p) => a + n(p.amount), 0));
+      await tx.cashSession.update({
+        where: { id: s.id },
+        data: { closedAt: new Date(), closedById: currentTenant().userId, countedCash: dto.countedCash, expectedCash },
+      });
+      return s.id;
     });
-    return this.summary(s.id);
+    return this.summary(id);
   }
 }

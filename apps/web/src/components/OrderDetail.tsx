@@ -119,7 +119,7 @@ export function OrderDetailModal({ order, onClose, onChanged }: { order: Order; 
         <a className="btn sm" href={trackUrl(full)} target="_blank" rel="noreferrer">Ver como cliente</a>
         <button className="btn sm" onClick={() => setPrinting(true)}><I.print width={16} /> Ticket</button>
         {canOps && ['TERMINADO', 'EN_PROCESO'].includes(full.status) && <button className="btn sm" disabled={busy} onClick={notify}><I.whatsapp width={16} /> Avisar por WhatsApp</button>}
-        {canOps && !['ENTREGADO', 'CANCELADO'].includes(full.status) && <button className="btn sm danger" disabled={busy} onClick={cancel}>Cancelar</button>}
+        {canOps && full.paymentStatus !== 'PAGADO' && !['ENTREGADO', 'CANCELADO'].includes(full.status) && <button className="btn sm danger" disabled={busy} onClick={cancel}>Cancelar</button>}
       </div>
     </Modal>
   );

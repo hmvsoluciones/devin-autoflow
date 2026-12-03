@@ -61,6 +61,23 @@ export class OrdersService {
     return requested ?? ctx.branchId ?? undefined;
   }
 
+  /** Lo que necesita un lavador: sus autos en proceso y la fila, sin datos del cliente ni cobros. */
+  async washerBoard(userId: string) {
+    const { active, deliveredToday } = await this.board();
+    const job = (o: (typeof active)[number]) => ({
+      id: o.id, folio: o.folio, status: o.status, bay: o.bay, notes: o.notes, receivedAt: o.receivedAt, startedAt: o.startedAt, finishedAt: o.finishedAt,
+      vehicle: { plate: o.vehicle.plate, brand: o.vehicle.brand, model: o.vehicle.model, color: o.vehicle.color },
+      vehicleType: { name: o.vehicleType.name, icon: o.vehicleType.icon },
+      items: o.items.map((i) => ({ id: i.id, name: i.name, durationMin: i.durationMin })),
+      washer: o.washer ? { id: o.washer.id, name: o.washer.name } : null,
+    });
+    const queue = (o: (typeof active)[number]) => ({ id: o.id, status: o.status, vehicle: { plate: o.vehicle.plate }, items: o.items.map((i) => ({ id: i.id, name: i.name })) });
+    return {
+      active: active.filter((o) => o.washerId === userId || o.status === 'EN_ESPERA').map((o) => (o.washerId === userId ? job(o) : queue(o))),
+      deliveredToday: deliveredToday.filter((o) => o.washerId === userId).map(job),
+    };
+  }
+
   async board(branchId?: string) {
     const branch = this.resolveBranch(branchId);
     const startOfDay = new Date();
@@ -181,6 +198,11 @@ export class OrdersService {
   async pay(id: string, dto: PayOrderDto) {
     const ctx = currentTenant();
     const earned = await this.db.$transaction(async (tx) => {
+      // Bloqueos de fila (orden y cliente) antes de cualquier lectura: dos cajas no pueden cobrar la misma
+      // orden, usar el mismo cupón ni pisar el progreso de lealtad del mismo cliente.
+      const locked = await tx.$queryRaw<{ customerId: string }[]>`SELECT customerId FROM \`Order\` WHERE id = ${id} AND tenantId = ${ctx.tenantId} FOR UPDATE`;
+      if (!locked.length) throw new NotFoundException('Orden no encontrada');
+      await tx.$queryRaw`SELECT id FROM Customer WHERE id = ${locked[0].customerId} FOR UPDATE`;
       const order = await tx.order.findUnique({ where: { id }, include: { items: true } });
       if (!order) throw new NotFoundException('Orden no encontrada');
       if (order.paymentStatus === 'PAGADO') throw new BadRequestException('Esta orden ya está pagada');
@@ -192,7 +214,8 @@ export class OrdersService {
         const q = await this.loyalty.quoteReward(tx, dto.rewardCode, order.customerId, order.items.map((i) => ({ serviceId: i.serviceId, price: n(i.price) })));
         discount = q.discount;
         rewardId = q.reward.id;
-        await tx.reward.update({ where: { id: q.reward.id }, data: { status: 'CANJEADO', redeemedAt: new Date(), usedOrderId: order.id } });
+        const used = await tx.reward.updateMany({ where: { id: q.reward.id, status: 'DISPONIBLE' }, data: { status: 'CANJEADO', redeemedAt: new Date(), usedOrderId: order.id } });
+        if (used.count !== 1) throw new BadRequestException('El cupón ya fue usado o venció');
       }
       const total = round2(n(order.subtotal) - discount);
       const paid = round2(dto.payments.reduce((s, p) => s + p.amount, 0));
@@ -201,7 +224,8 @@ export class OrdersService {
       }
 
       const hasCash = dto.payments.some((p) => p.method === PaymentMethod.EFECTIVO && p.amount > 0);
-      const session = await tx.cashSession.findFirst({ where: { branchId: order.branchId, closedAt: null } });
+      // Lectura con bloqueo: si otra caja está cerrando el turno, esperamos y vemos su estado final.
+      const [session] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM CashSession WHERE branchId = ${order.branchId} AND closedAt IS NULL ORDER BY openedAt LIMIT 1 FOR UPDATE`;
       if (hasCash && !session) throw new BadRequestException('Abre la caja antes de recibir efectivo');
 
       for (const p of dto.payments.filter((x) => x.amount > 0)) {
@@ -294,10 +318,9 @@ export class OrdersService {
   }
 
   async cancel(id: string, reason: string) {
-    const ctx = currentTenant();
     const order = await this.get(id);
     if (['ENTREGADO', 'CANCELADO'].includes(order.status)) throw new BadRequestException('La orden ya está cerrada');
-    if (order.paymentStatus === 'PAGADO' && ctx.role !== Role.ADMIN) throw new ForbiddenException('Sólo el administrador cancela órdenes pagadas');
+    if (order.paymentStatus === 'PAGADO') throw new BadRequestException('La orden ya está pagada: entrégala o registra la devolución fuera del sistema');
     await this.db.$transaction(async (tx) => {
       await tx.order.update({ where: { id }, data: { status: 'CANCELADO' } });
       if (order.rewardId) await tx.reward.update({ where: { id: order.rewardId }, data: { status: 'DISPONIBLE', redeemedAt: null, usedOrderId: null } });

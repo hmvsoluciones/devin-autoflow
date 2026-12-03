@@ -24,7 +24,10 @@ import { StaffController } from './modules/staff/staff.controller';
   imports: [
     JwtModule.register({
       global: true,
-      secret: process.env.JWT_SECRET ?? 'dev-secret-cambia-esto',
+      secret: (() => {
+        if (!process.env.JWT_SECRET) throw new Error('Define JWT_SECRET en el entorno');
+        return process.env.JWT_SECRET;
+      })(),
       signOptions: { expiresIn: '12h' },
     }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),

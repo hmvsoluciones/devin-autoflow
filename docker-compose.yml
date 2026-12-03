@@ -6,7 +6,6 @@ services:
       MYSQL_DATABASE: autoflow
       MYSQL_USER: autoflow
       MYSQL_PASSWORD: autoflow
-    ports: ["3306:3306"]
     volumes: [mysql-data:/var/lib/mysql]
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
@@ -17,7 +16,7 @@ services:
     build: { context: ., dockerfile: apps/api/Dockerfile }
     environment:
       DATABASE_URL: mysql://autoflow:autoflow@mysql:3306/autoflow
-      JWT_SECRET: ${JWT_SECRET:-cambia-esto-en-produccion}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET, por ejemplo: export JWT_SECRET=$(openssl rand -hex 32)}
       PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:8080}
       WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-link}
       SEED_DEMO: ${SEED_DEMO:-true}

@@ -31,11 +31,12 @@ Ruta de escalamiento: API sin estado → réplicas detrás de balanceador + `@so
 ## Arranque rápido (Docker)
 
 ```bash
+export JWT_SECRET=$(openssl rand -hex 32)
 docker compose up --build
 # Web: http://localhost:8080
 ```
 
-La primera vez migra la base y carga el negocio demo.
+La primera vez migra la base y carga el negocio demo. MySQL no se publica fuera de la red de Docker. En producción pon TLS (HTTPS) en tu balanceador o proxy frente al servicio `web`.
 
 ## Desarrollo local
 

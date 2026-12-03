@@ -35,9 +35,10 @@ export default function Reception() {
       const filled = autoFilled.current;
       if (!filled) return;
       autoFilled.current = null;
-      // Sólo se limpia lo que sigue igual a lo autollenado; lo que capturó el usuario se respeta.
+      // Teléfono y nombre identifican al cliente anterior: siempre se limpian.
+      // De los datos del vehículo sólo se limpia lo que sigue igual a lo autollenado.
       const clear = (v: string) => (cur: string) => (cur === v ? '' : cur);
-      setPhone(clear(filled.phone)); setName(clear(filled.name)); setBrand(clear(filled.brand)); setModel(clear(filled.model)); setColor(clear(filled.color));
+      setPhone(''); setName(''); setBrand(clear(filled.brand)); setModel(clear(filled.model)); setColor(clear(filled.color));
     };
     if (term.length < 5) { setLooked(false); setProfile(null); clearAutoFill(); return; }
     const t = setTimeout(async () => {
